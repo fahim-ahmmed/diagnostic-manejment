@@ -10,6 +10,8 @@ const client = (globalThis.__authMongoClient ??= new MongoClient(
 ));
 const db = client.db(process.env.MONGODB_DB || "diagnostic_saas");
 
+const LOCKED_SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || "ahmmedshihab205@gmail.com").trim().toLowerCase();
+
 function resolveBaseURL() {
   const raw = (process.env.BETTER_AUTH_URL || "").trim().replace(/\/+$/, "");
   if (raw && /^https?:\/\/[^\s]+$/.test(raw)) return raw;
@@ -70,9 +72,12 @@ export const auth = betterAuth({
           try {
             const u = await db.collection("user").findOne(
               { _id: { $in: idVariants(session.userId) } },
-              { projection: { disabled: 1 } }
+              { projection: { disabled: 1, role: 1, email: 1 } }
             );
             if (u?.disabled === true) return false;
+            if (u?.role === "super_admin" && String(u?.email || "").trim().toLowerCase() !== LOCKED_SUPER_ADMIN_EMAIL) {
+              return false;
+            }
           } catch (err) {
             console.error("[auth] disabled-check এরর:", err?.message || err);
           }

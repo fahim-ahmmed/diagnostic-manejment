@@ -11,10 +11,12 @@ const ERROR_TEXT = {
 export default function LoginForm({
   target = "/dashboard",
   errorCode = "",
-  allowedRoles = null, // যেমন: ["receptionist", "cashier"] বা ["clinic_admin"]
-  expectedUserId = "", // ব্যক্তিগত স্টাফ লিংকের (/login/staff/[id]) জন্য নির্দিষ্ট ইউজার আইডি
+  allowedRoles = null,
+  expectedUserId = "",
   portalName = "",
+  variant = "clinic", // "admin" (dark luxury) | "clinic" (frosted light)
 }) {
+  const isAdminTheme = variant === "admin";
   // নিরাপত্তার জন্য ইমেইল ও পাসওয়ার্ড কখনোই আগে থেকে বসানো থাকবে না
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +29,6 @@ export default function LoginForm({
     setError("");
     setLoading(true);
     try {
-      // একই ব্রাউজারে আগের কোনো সেশন (যেমন অ্যাডমিন বা অন্য স্টাফ) থাকলে আগে পুরোপুরি ক্লিয়ার করি
       try {
         await authClient.signOut();
       } catch {}
@@ -43,7 +44,6 @@ export default function LoginForm({
         return;
       }
 
-      // সদ্য লগইন হওয়া ইউজারের আসল রোল ও আইডি যাচাই করি
       let user = data?.user || null;
       if (!user || !user.role) {
         const sess = await authClient.getSession();
@@ -53,7 +53,6 @@ export default function LoginForm({
       const userRole = user?.role || "";
       const userId = String(user?.id || "");
 
-      // ১) ব্যক্তিগত স্টাফ লিংক হলে — অন্য কারো ইমেইল দিয়ে লগইন ব্লক
       if (expectedUserId && userId && userId !== String(expectedUserId)) {
         await authClient.signOut().catch(() => {});
         setLoading(false);
@@ -61,19 +60,17 @@ export default function LoginForm({
         return;
       }
 
-      // ২) পোর্টাল রোল মিলছে কিনা যাচাই — ফ্রন্টডেস্ক লিংকে অ্যাডমিন বা অ্যাডমিন লিংকে ফ্রন্টডেস্ক ব্লক
       if (Array.isArray(allowedRoles) && allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
         await authClient.signOut().catch(() => {});
         setLoading(false);
         setError(
           portalName
-            ? `এটি "${portalName}" লিংক — আপনার অ্যাকাউন্ট দিয়ে এখানে লগইন করা যাবে না! আপনার নিজের পোর্টাল লিংক ব্যবহার করুন।`
-            : "এই পোর্টাল লিংকে আপনার অ্যাকাউন্টের অনুমতি নেই! সঠিক পোর্টাল লিংক ব্যবহার করুন।"
+            ? `এটি "${portalName}" পোর্টাল — আপনার অ্যাকাউন্ট দিয়ে এখানে লগইন করা যাবে না!`
+            : "এই পোর্টালে আপনার অ্যাকাউন্টের অনুমতি নেই! সঠিক পোর্টাল ব্যবহার করুন।"
         );
         return;
       }
 
-      // ৩) ইউজারের আসল রোল অনুযায়ী সঠিক পেজে হার্ড-রিডাইরেক্ট (যাতে পুরনো ক্যাশ বা আগের সাইডবার কখনোই না আসে)
       let finalTarget = target;
       if (userRole === "super_admin") {
         finalTarget = "/super-admin";
@@ -93,62 +90,142 @@ export default function LoginForm({
     window.location.reload();
   }
 
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" autoComplete="off">
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-semibold text-slate-700">লগইন ইমেইল (ID) *</span>
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="আপনার ইমেইল লিখুন"
-          autoComplete="username"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20"
-        />
-      </label>
+  const labelClass = isAdminTheme
+    ? "text-xs font-semibold uppercase tracking-wider text-slate-300"
+    : "text-xs font-bold tracking-wide text-slate-700";
 
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-semibold text-slate-700">পাসওয়ার্ড *</span>
-        <div className="relative">
+  const inputClass = isAdminTheme
+    ? "w-full rounded-2xl border border-white/10 bg-slate-950/70 py-3.5 pl-11 pr-4 text-sm font-medium text-white placeholder-slate-500 shadow-inner outline-none transition-all duration-200 hover:border-white/20 focus:border-teal-400/70 focus:bg-slate-950/90 focus:ring-4 focus:ring-teal-500/15"
+    : "w-full rounded-2xl border border-slate-200/90 bg-white/95 py-3 pl-11 pr-4 text-sm font-medium text-slate-900 placeholder-slate-400 shadow-sm outline-none transition-all duration-200 hover:border-slate-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15";
+
+  const iconClass = isAdminTheme
+    ? "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-teal-400"
+    : "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-teal-600";
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-5" autoComplete="off">
+      <div className="flex flex-col gap-2">
+        <label htmlFor="login-email" className={labelClass}>
+          লগইন ইমেইল (ID)
+        </label>
+        <div className="group relative">
+          <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+            <path d="m4 7 8 6 8-6" />
+          </svg>
           <input
+            id="login-email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="আপনার ইমেইল লিখুন"
+            autoComplete="username"
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="login-password" className={labelClass}>
+          পাসওয়ার্ড
+        </label>
+        <div className="group relative">
+          <svg viewBox="0 0 24 24" className={iconClass} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="4" y="11" width="16" height="10" rx="2.5" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          <input
+            id="login-password"
             type={showPass ? "text" : "password"}
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="আপনার পাসওয়ার্ড লিখুন"
             autoComplete="current-password"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-16 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20"
+            className={inputClass + " pr-12"}
           />
           <button
             type="button"
             onClick={() => setShowPass((v) => !v)}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            aria-label={showPass ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+            className={
+              isAdminTheme
+                ? "absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+                : "absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            }
           >
-            {showPass ? "লুকান" : "দেখুন"}
+            {showPass ? (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <line x1="2" y1="2" x2="22" y2="22" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
           </button>
         </div>
-      </label>
+      </div>
 
       {error ? (
-        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
-          {error}
+        <div
+          role="alert"
+          className={
+            isAdminTheme
+              ? "flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200"
+              : "flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+          }
+        >
+          <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>{error}</span>
         </div>
       ) : null}
 
       <button
         type="submit"
         disabled={loading}
-        className="mt-1 w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-60"
+        className={
+          isAdminTheme
+            ? "group mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-[0_14px_34px_-10px_rgba(20,184,166,0.55)] transition-all duration-200 hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+            : "group mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-teal-700 to-cyan-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-900/15 transition-all duration-200 hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+        }
       >
-        {loading ? "যাচাই ও লগইন হচ্ছে..." : "লগইন করুন"}
+        {loading ? (
+          <>
+            <svg viewBox="0 0 24 24" className="h-4 w-4 animate-spin" fill="none" stroke="currentColor" strokeWidth="2.4">
+              <circle cx="12" cy="12" r="9" strokeOpacity="0.25" />
+              <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+            </svg>
+            <span>যাচাই ও লগইন হচ্ছে...</span>
+          </>
+        ) : (
+          <>
+            <span>{isAdminTheme ? "মাদার কন্ট্রোলারে প্রবেশ করুন" : "নিরাপদ লগইন করুন"}</span>
+            <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </>
+        )}
       </button>
 
       {errorCode ? (
         <button
           type="button"
           onClick={onSignOut}
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className={
+            isAdminTheme
+              ? "w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+              : "w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          }
         >
           অন্য অ্যাকাউন্টে যান (সাইন আউট)
         </button>
