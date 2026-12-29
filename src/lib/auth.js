@@ -10,7 +10,18 @@ const client = (globalThis.__authMongoClient ??= new MongoClient(
 ));
 const db = client.db(process.env.MONGODB_DB || "diagnostic_saas");
 
+function resolveBaseURL() {
+  const raw = (process.env.BETTER_AUTH_URL || "").trim().replace(/\/+$/, "");
+  if (raw && /^https?:\/\/[^\s]+$/.test(raw)) return raw;
+  const vercelUrl = (process.env.VERCEL_URL || "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (vercelUrl && !/\s/.test(vercelUrl)) return "https://" + vercelUrl;
+  const rootDomain = (process.env.ROOT_DOMAIN || "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (rootDomain && !rootDomain.includes("localhost") && !/\s/.test(rootDomain)) return "https://" + rootDomain;
+  return "http://localhost:3000";
+}
+
 export const auth = betterAuth({
+  baseURL: resolveBaseURL(),
   database: mongodbAdapter(db),
   secret: process.env.BETTER_AUTH_SECRET,
 
