@@ -1,0 +1,77 @@
+# চালানো: cd deploy && cp .env.production.example .env.production && (মান বদলান) && docker compose --env-file .env.production up -d --build
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: runner
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      MONGODB_URI: mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGODB_DB}?authSource=${MONGODB_DB}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks: [internal]
+    expose: ["3000"]   # শুধু Caddy দেখতে পায়; হোস্টে পোর্ট খোলা নেই
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["mongod", "--auth", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGODB_DB}
+      MONGO_APP_USER: ${MONGO_APP_USER}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+      MONGODB_DB: ${MONGODB_DB}
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init.sh:/docker-entrypoint-initdb.d/10-app-user.sh:ro
+      - ../backups:/backups
+    networks: [internal]   # হোস্টে পোর্ট খোলা নেই
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      ROOT_DOMAIN: ${ROOT_DOMAIN}
+      ADMIN_HOST: ${ADMIN_HOST}
+      INTERNAL_SECRET: ${INTERNAL_SECRET}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # সার্টিফিকেট: মুছবেন না
+      - caddy_config:/config
+    depends_on: [app]
+    networks: [internal]
+
+  # শুধু প্রয়োজনে: docker compose --profile tools run --rm tools node deploy/scripts/sync-indexes.mjs
+  tools:
+    profiles: ["tools"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: tools
+    env_file: .env.production
+    environment:
+      MONGODB_URI: mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGODB_DB}?authSource=${MONGODB_DB}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  mongo_data:
+  caddy_data:
+  caddy_config:

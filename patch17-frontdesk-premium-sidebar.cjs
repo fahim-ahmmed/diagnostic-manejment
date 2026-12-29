@@ -1,0 +1,80 @@
+// Patch 17: Premium Medical Royal-Blue Frontdesk Sidebar with Larger Typography (2 files)
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+
+const B64 = [
+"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"
+].join("");
+
+const files = JSON.parse(zlib.inflateSync(Buffer.from(B64, "base64")).toString("utf8"));
+let count = 0;
+for (const [rel, content] of Object.entries(files)) {
+  const full = path.join(process.cwd(), rel);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content, "utf8");
+  count++;
+  console.log("  OK -> " + rel);
+}
+console.log("\nPatch 17 applied successfully! (" + count + " files updated)");

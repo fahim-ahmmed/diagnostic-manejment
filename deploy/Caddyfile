@@ -1,0 +1,44 @@
+# Caddy: অটো HTTPS। ক্লিনিকের সাবডোমেইন ও কাস্টম ডোমেইনের সার্টিফিকেট On-Demand TLS এ প্রথম রিকোয়েস্টেই আসে,
+# তবে শুধু যেসব ডোমেইন ডাটাবেসে আছে (ask এন্ডপয়েন্ট যাচাই করে), নইলে যে কেউ আপনার নামে সার্টিফিকেট চাওয়া শুরু করতে পারত।
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://app:3000/api/internal/domain-check?token={$INTERNAL_SECRET}
+	}
+}
+
+# কমন সেটিংস: অভ্যন্তরীণ API বাইরে থেকে বন্ধ, Host অপরিবর্তিত (অ্যাপ Host দেখে ক্লিনিক চেনে)
+(app_proxy) {
+	encode zstd gzip
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy app:3000 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		# ক্লায়েন্টের পাঠানো X-Forwarded-For মুছে Caddy নিজের দেখা IP বসায় (লগইন লিমিট এর ওপর নির্ভর করে, TRUST_PROXY=1)
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+# অ্যাডমিন ও রুট: স্বাভাবিক সার্টিফিকেট
+{$ADMIN_HOST} {
+	import app_proxy
+}
+{$ROOT_DOMAIN}, www.{$ROOT_DOMAIN} {
+	import app_proxy
+}
+
+# বাকি সব (ক্লিনিক সাবডোমেইন + কাস্টম ডোমেইন): On-Demand TLS
+https:// {
+	tls {
+		on_demand
+	}
+	import app_proxy
+}
+
+# ঐচ্ছিক: ওয়াইল্ডকার্ড সার্টিফিকেট (একটাই সার্টিফিকেট সব সাবডোমেইনের জন্য) চাইলে DNS-চ্যালেঞ্জ প্লাগইনসহ Caddy বিল্ড লাগে:
+#   *.{$ROOT_DOMAIN} { tls { dns cloudflare {env.CF_API_TOKEN} } import app_proxy }
+# On-Demand ছাড়াই সাবডোমেইন চলবে। বিস্তারিত docs/DEPLOY.md।
